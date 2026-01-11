@@ -29,9 +29,12 @@ def add_student():
     age = request.form['age']
     grade = request.form['grade']
     
-
-    connection = sqlite3.connect('instance/students.db')
-    cursor = connection.cursor()
+    # Menghapus koneksi raw sqlite3 yang memiliki privilege berlebihan
+    # connection = sqlite3.connect('instance/students.db')
+    # cursor = connection.cursor()
+    
+    # Menggunakan db.session milik Flask-SQLAlchemy 
+    # Ini memenuhi prinsip Least Privilege dan menggunakan Parameterized Query
 
     # RAW Query
     # db.session.execute(
@@ -39,20 +42,38 @@ def add_student():
     #     {'name': name, 'age': age, 'grade': grade}
     # )
     # db.session.commit()
-    query = f"INSERT INTO student (name, age, grade) VALUES ('{name}', {age}, '{grade}')"
-    cursor.execute(query)
-    connection.commit()
-    connection.close()
-    return redirect(url_for('index'))
 
+    # RAW Query
+    db.session.execute(
+        text("INSERT INTO student (name, age, grade) VALUES (:name, :age, :grade)"),
+        {'name': name, 'age': age, 'grade': grade}
+    )
+    db.session.commit()
+    # query = f"INSERT INTO student (name, age, grade) VALUES ('{name}', {age}, '{grade}')"
+   
+    # Menutup kode lama yang menggunakan raw query dan koneksi manual
+    # query = f"INSERT INTO student (name, age, grade) VALUES ('{name}', {age}, '{grade}')"
+    # cursor.execute(query)
+    # connection.commit()
+    # connection.close()
+    
+    return redirect(url_for('index'))
 
 @app.route('/delete/<string:id>') 
 def delete_student(id):
     # RAW Query
-    db.session.execute(text(f"DELETE FROM student WHERE id={id}"))
+    # db.session.execute(text(f"DELETE FROM student WHERE id={id}"))
+    # db.session.commit()
+    # return redirect(url_for('index'))
+
+    # Perbaikan Celah Keamanan oleh Andre Putra Pratama - 103012580051
+    # Mengamankan fungsi delete dengan parameterized query agar id tidak bisa diinjeksi
+    db.session.execute(
+        text("DELETE FROM student WHERE id=:id"), 
+        {'id': id}
+    )
     db.session.commit()
     return redirect(url_for('index'))
-
 
 @app.route('/edit/<int:id>', methods=['GET', 'POST'])
 def edit_student(id):
@@ -61,13 +82,30 @@ def edit_student(id):
         age = request.form['age']
         grade = request.form['grade']
         
-        # RAW Query
-        db.session.execute(text(f"UPDATE student SET name='{name}', age={age}, grade='{grade}' WHERE id={id}"))
+    #     # RAW Query
+    #     db.session.execute(text(f"UPDATE student SET name='{name}', age={age}, grade='{grade}' WHERE id={id}"))
+    #     db.session.commit()
+    #     return redirect(url_for('index'))
+    # else:
+    #     # RAW Query
+    #     student = db.session.execute(text(f"SELECT * FROM student WHERE id={id}")).fetchone()
+    #     return render_template('edit.html', student=student)
+    
+        # Perbaikan Celah Keamanan oleh Andre Putra Pratama - 103012580051
+        # Mengamankan fungsi update dengan parameterized query
+        db.session.execute(
+            text("UPDATE student SET name=:name, age=:age, grade=:grade WHERE id=:id"),
+            {'name': name, 'age': age, 'grade': grade, 'id': id}
+        )
         db.session.commit()
         return redirect(url_for('index'))
     else:
-        # RAW Query
-        student = db.session.execute(text(f"SELECT * FROM student WHERE id={id}")).fetchone()
+        # Perbaikan Celah Keamanan oleh Andre Putra Pratama - 103012580051
+        # Mengamankan fungsi select untuk edit
+        student = db.session.execute(
+            text("SELECT * FROM student WHERE id=:id"), 
+            {'id': id}
+        ).fetchone()
         return render_template('edit.html', student=student)
 
 # if __name__ == '__main__':
@@ -77,5 +115,4 @@ def edit_student(id):
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(host='0.0.0.0', port=5000, debug=True)
-
+    app.run(host='0.0.0.0', port=5001, debug=True)
